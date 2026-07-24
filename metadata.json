@@ -1,0 +1,6 @@
+{
+  "name": "معين الواعظ",
+  "description": "نظام احترافي لإعداد وتنسيق وطباعة الخطب والمحاضرات والمواعظ والقصص الإسلامية مع معاينة A4 وتصدير PDF وتخزين محلي ومزامنة سحابية.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
