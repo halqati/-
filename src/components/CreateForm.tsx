@@ -1,23 +1,22 @@
 import React, { useState } from 'react';
 import {
   Clock,
-  Sparkles,
   BookOpen,
   Tag,
-  Plus,
-  X,
   ArrowRight,
+  ArrowLeft,
   Send,
-  Sliders,
   Layers,
   Feather,
 } from 'lucide-react';
 import { CATEGORIES, COMMON_ELEMENTS, COMMON_SOURCES } from '../lib/categories';
-import { CategoryType, GenerateRequestPayload, PreacherProfile } from '../types';
+import { CategoryType, GenerateRequestPayload, PreacherProfile, FormattingConfig } from '../types';
+import { getTranslation } from '../lib/translations';
 
 interface CreateFormProps {
   initialCategory: CategoryType;
   profile: PreacherProfile;
+  formatting: FormattingConfig;
   onSubmitGenerate: (payload: GenerateRequestPayload) => void;
   onCancel: () => void;
   isGenerating: boolean;
@@ -26,21 +25,26 @@ interface CreateFormProps {
 export const CreateForm: React.FC<CreateFormProps> = ({
   initialCategory,
   profile,
+  formatting,
   onSubmitGenerate,
   onCancel,
   isGenerating,
 }) => {
+  const t = getTranslation(formatting.language);
+  const isRTL = formatting.language === 'ar';
+  const BackArrow = isRTL ? ArrowRight : ArrowLeft;
+
   const [category, setCategory] = useState<CategoryType>(initialCategory);
   const [title, setTitle] = useState('');
   const [durationMinutes, setDurationMinutes] = useState(15);
   const [selectedElements, setSelectedElements] = useState<string[]>([
-    'آيات قرآنية بالتشكيل',
-    'أحاديث صحيحة',
+    isRTL ? 'آيات قرآنية بالتشكيل' : 'Quranic Verses with Diacritics',
+    isRTL ? 'أحاديث صحيحة' : 'Authentic Hadiths',
   ]);
   const [customElementInput, setCustomElementInput] = useState('');
   const [selectedSources, setSelectedSources] = useState<string[]>([
-    'القرآن الكريم',
-    'صحيح البخاري',
+    isRTL ? 'القرآن الكريم' : 'Holy Quran',
+    isRTL ? 'صحيح البخاري' : 'Sahih Al-Bukhari',
   ]);
   const [customSourceInput, setCustomSourceInput] = useState('');
 
@@ -81,7 +85,7 @@ export const CreateForm: React.FC<CreateFormProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) {
-      alert('يرجى إدخال عنوان الخطبة أو موضوع المحتوى');
+      alert(isRTL ? 'يرجى إدخال عنوان الموضوع أو الخطبة' : 'Please enter the topic title');
       return;
     }
 
@@ -91,11 +95,26 @@ export const CreateForm: React.FC<CreateFormProps> = ({
       elements: selectedElements,
       durationMinutes,
       sources: selectedSources,
-      preacherName: profile.name || 'الواعظ',
+      preacherName: profile.name || (isRTL ? 'الواعظ' : 'Preacher'),
     });
   };
 
-  const currentCategoryInfo = CATEGORIES.find((c) => c.id === category);
+  const getCatName = (catId: CategoryType) => {
+    switch (catId) {
+      case 'khutbah':
+        return t.khutbahName;
+      case 'lecture':
+        return t.lectureName;
+      case 'exhortation':
+        return t.exhortationName;
+      case 'reflection':
+        return t.reflectionName;
+      case 'story':
+        return t.storyName;
+      default:
+        return catId;
+    }
+  };
 
   return (
     <div className="max-w-3xl mx-auto space-y-5 pb-12 animate-fadeIn">
@@ -105,12 +124,12 @@ export const CreateForm: React.FC<CreateFormProps> = ({
           onClick={onCancel}
           className="flex items-center gap-1.5 text-xs font-medium text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100 transition-colors"
         >
-          <ArrowRight className="w-4 h-4" />
-          <span>العودة للرئيسية</span>
+          <BackArrow className="w-4 h-4" />
+          <span>{t.backToHome}</span>
         </button>
 
-        <div className="text-xs text-stone-500 font-medium">
-          قسم الإعداد والتأليف
+        <div className="text-xs text-stone-500 dark:text-stone-400 font-medium">
+          {t.createHeader}
         </div>
       </div>
 
@@ -123,7 +142,7 @@ export const CreateForm: React.FC<CreateFormProps> = ({
         <div>
           <label className="block text-xs font-bold text-stone-700 dark:text-stone-300 mb-2.5 flex items-center gap-1.5">
             <Layers className="w-4 h-4 text-amber-600" />
-            <span>نوع المحتوى المراد إعداده</span>
+            <span>{t.categories}</span>
           </label>
 
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5 p-1 bg-stone-100 dark:bg-stone-800/80 rounded-xl">
@@ -138,7 +157,7 @@ export const CreateForm: React.FC<CreateFormProps> = ({
                     : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200'
                 }`}
               >
-                {cat.nameAr}
+                {getCatName(cat.id)}
               </button>
             ))}
           </div>
@@ -149,29 +168,25 @@ export const CreateForm: React.FC<CreateFormProps> = ({
           <label className="block text-xs font-bold text-stone-800 dark:text-stone-200 mb-1.5 flex items-center justify-between">
             <span className="flex items-center gap-1.5">
               <Feather className="w-4 h-4 text-amber-600" />
-              <span>عنوان {currentCategoryInfo?.nameAr || 'المحتوى'} الأساسي *</span>
+              <span>{t.titleLabel} ({getCatName(category)})</span>
             </span>
-            <span className="text-[11px] text-stone-400 font-normal">مطلوب</span>
           </label>
           <input
             type="text"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="مثال: بر الوالدين وأثره في بركة العمر والر رزق"
+            placeholder={t.titlePlaceholder}
             required
             className="w-full px-3.5 py-2.5 bg-stone-50 dark:bg-stone-800/60 border border-stone-200 dark:border-stone-700/80 rounded-xl text-stone-900 dark:text-stone-100 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/50 focus:border-amber-500 transition-all placeholder:text-stone-400"
           />
         </div>
 
-        {/* Elements to Include (عناصر يرغب الواعظ بتضمينها) */}
+        {/* Elements to Include */}
         <div>
           <label className="block text-xs font-bold text-stone-800 dark:text-stone-200 mb-1.5 flex items-center gap-1.5">
             <Tag className="w-4 h-4 text-amber-600" />
-            <span>عناصر يرغب الواعظ بتضمينها (اختياري)</span>
+            <span>{t.elementsLabel}</span>
           </label>
-          <p className="text-[11px] text-stone-500 dark:text-stone-400 mb-2">
-            اختر أو أضف النقاط والفوائد التي ترغب في صياغتها داخل النص
-          </p>
 
           <div className="flex flex-wrap gap-1.5 mb-2.5">
             {COMMON_ELEMENTS.map((elem) => {
@@ -206,7 +221,7 @@ export const CreateForm: React.FC<CreateFormProps> = ({
                   addCustomElement();
                 }
               }}
-              placeholder="إضافة عنصر خاص آخر... (اضغط Enter)"
+              placeholder={t.customElementPlaceholder}
               className="flex-1 px-3 py-1.5 bg-stone-50 dark:bg-stone-800/40 border border-stone-200 dark:border-stone-700/60 rounded-lg text-xs text-stone-900 dark:text-stone-100 focus:outline-none focus:border-amber-500"
             />
             <button
@@ -214,20 +229,20 @@ export const CreateForm: React.FC<CreateFormProps> = ({
               onClick={addCustomElement}
               className="px-3 py-1.5 bg-stone-800 dark:bg-stone-700 text-stone-100 rounded-lg text-xs font-medium hover:bg-stone-700"
             >
-              إضافة
+              {t.addElementBtn}
             </button>
           </div>
         </div>
 
-        {/* Duration Slider (المدة الزمنية) */}
+        {/* Duration Slider */}
         <div className="bg-stone-50 dark:bg-stone-800/40 p-4 rounded-xl border border-stone-200/80 dark:border-stone-700/60 space-y-2">
           <div className="flex items-center justify-between">
             <label className="text-xs font-bold text-stone-800 dark:text-stone-200 flex items-center gap-1.5">
               <Clock className="w-4 h-4 text-amber-600" />
-              <span>المدة الزمنية المتوقعة للإلقاء</span>
+              <span>{t.durationLabel}</span>
             </label>
             <span className="text-xs font-bold bg-amber-600 text-white px-2.5 py-0.5 rounded-md shadow-2xs">
-              {durationMinutes} دقيقة
+              {durationMinutes} {t.minutes}
             </span>
           </div>
 
@@ -242,18 +257,18 @@ export const CreateForm: React.FC<CreateFormProps> = ({
           />
 
           <div className="flex items-center justify-between text-[10px] text-stone-400 font-medium px-0.5">
-            <span>5 دقائق (مختصر)</span>
-            <span>15 دقيقة (المعياري)</span>
-            <span>30 دقيقة</span>
-            <span>60 دقيقة (محاضرة)</span>
+            <span>5 {t.min}</span>
+            <span>15 {t.min}</span>
+            <span>30 {t.min}</span>
+            <span>60 {t.min}</span>
           </div>
         </div>
 
-        {/* Required Sources (المصادر المطلوبة) */}
+        {/* Required Sources */}
         <div>
           <label className="block text-xs font-bold text-stone-800 dark:text-stone-200 mb-1.5 flex items-center gap-1.5">
             <BookOpen className="w-4 h-4 text-amber-600" />
-            <span>المصادر والمراجع المطلوبة (اختياري)</span>
+            <span>{t.sourcesLabel}</span>
           </label>
 
           <div className="flex flex-wrap gap-1.5 mb-2.5">
@@ -277,7 +292,6 @@ export const CreateForm: React.FC<CreateFormProps> = ({
             })}
           </div>
 
-          {/* Add custom source */}
           <div className="flex gap-2">
             <input
               type="text"
@@ -289,7 +303,7 @@ export const CreateForm: React.FC<CreateFormProps> = ({
                   addCustomSource();
                 }
               }}
-              placeholder="إضافة كتاب أو مصدر آخر..."
+              placeholder={t.sourcesLabel}
               className="flex-1 px-3 py-1.5 bg-stone-50 dark:bg-stone-800/40 border border-stone-200 dark:border-stone-700/60 rounded-lg text-xs text-stone-900 dark:text-stone-100 focus:outline-none focus:border-amber-500"
             />
             <button
@@ -297,7 +311,7 @@ export const CreateForm: React.FC<CreateFormProps> = ({
               onClick={addCustomSource}
               className="px-3 py-1.5 bg-stone-800 dark:bg-stone-700 text-stone-100 rounded-lg text-xs font-medium hover:bg-stone-700"
             >
-              إضافة
+              {t.addElementBtn}
             </button>
           </div>
         </div>
@@ -305,10 +319,10 @@ export const CreateForm: React.FC<CreateFormProps> = ({
         {/* Preacher Name Confirmation */}
         <div className="p-3 bg-stone-50 dark:bg-stone-800/50 rounded-xl border border-stone-200/80 dark:border-stone-700/60 flex items-center justify-between text-xs">
           <span className="text-stone-600 dark:text-stone-400 font-medium">
-            اسم الواعظ المسجل في الهيدر:
+            {t.preacherNameLabel}
           </span>
           <span className="font-bold text-stone-900 dark:text-stone-100">
-            {profile.name || 'الشيخ الواعظ'}
+            {profile.name || t.preacherFullNamePlaceholder}
           </span>
         </div>
 
@@ -322,12 +336,12 @@ export const CreateForm: React.FC<CreateFormProps> = ({
             {isGenerating ? (
               <>
                 <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                <span>جاري إعداد وصياغة المحتوى والمعاينة...</span>
+                <span>{t.generatingText}</span>
               </>
             ) : (
               <>
                 <Send className="w-4 h-4" />
-                <span>صياغة {currentCategoryInfo?.nameAr} والانتقال للمعاينة</span>
+                <span>{t.generateBtn}</span>
               </>
             )}
           </button>

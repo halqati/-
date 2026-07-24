@@ -38,6 +38,100 @@ async function startServer() {
     res.json({ status: 'ok', time: new Date().toISOString() });
   });
 
+  // API Route: Smart Title Validation
+  app.post('/api/validate-title', async (req, res) => {
+    try {
+      const { title, category } = req.body;
+
+      if (!title || typeof title !== 'string' || !title.trim()) {
+        res.json({
+          status: 'unclear',
+          message: 'يرجى إدخال عنوان واضح ومفهوم للموعظة.',
+        });
+        return;
+      }
+
+      const trimmedTitle = title.trim();
+
+      // Quick offline/regex check for obvious profanity
+      const profanePattern = /(خرة|قحبة|كس|سكس|طيز|شرموط|ابن كلب|كلب|حمار|منيوك|غبي|زايد|تيز|زب|قحب)/i;
+      if (profanePattern.test(trimmedTitle)) {
+        res.json({
+          status: 'profane',
+          message: 'ألفاظ غير مناسبة',
+        });
+        return;
+      }
+
+      const systemInstruction = `أنت خبير ومحكم لغوي وتربوي مكسف لتقييم عناوين الخطب والمواعظ والمحاضرات والدروس الإسلامية.
+المطلوب منك تحليل العنوان الذي أدخله الواعظ وتصنيفه بدقة متناهية إلى واحدة من الحالات الأربع التالية:
+
+1. "valid": إذا كان العنوان واضحاً، بليغاً، مناسباً، ومحدد الفكرة كموضوع خطبة أو درس أو قصة أو خاطرة إيمانية.
+2. "unclear": إذا كان العنوان غامضاً جداً، أو عاماً للغاية من كلمة واحدة مبهمة (مثل: "خطبة"، "كلمة"، "موضوع"، "مهم"، "دين"، "جميل").
+3. "invalid_topic": إذا كان العنوان لا يصلح مطلقاً كخطبة أو موعظة (مثل: مواضيع سيارات، تقنية، رياضة تنافسية، أسماء ألعاب، خزعبلات، أو أحرف عشوائية بلا معنى).
+4. "profane": إذا كان العنوان يحتوي على سب، شتم، ألفاظ خادشة، أو بذاءات.
+
+إذا كانت الحالة "invalid_topic"، اقترح 3 عناوين إسلامية بليغة وبديلة مقترحة متعلقة بالأخلاق أو الإيمان.
+
+أخرج الإجابة فقط بتنسيق JSON بالشكل التالي:
+{
+  "status": "valid" | "unclear" | "invalid_topic" | "profane",
+  "message": "رسالة التوضيح المناسبة للخطيب",
+  "suggestedTitles": ["عنوان مقترح 1", "عنوان مقترح 2", "عنوان مقترح 3"]
+}`;
+
+      const prompt = `العنوان المدخل: "${trimmedTitle}"\nنوع المادة: "${category || 'khutbah'}"`;
+
+      const ai = getGenAI();
+      const response = await ai.models.generateContent({
+        model: 'gemini-3.6-flash',
+        contents: prompt,
+        config: {
+          systemInstruction,
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              status: {
+                type: Type.STRING,
+                description: 'حالة تقييم العنوان: valid أو unclear أو invalid_topic أو profane',
+              },
+              message: {
+                type: Type.STRING,
+                description: 'رسالة التوجيه والتحليل',
+              },
+              suggestedTitles: {
+                type: Type.ARRAY,
+                items: { type: Type.STRING },
+                description: 'عناوين إسلامية مقترحة بديلة في حال كان العنوان غير مناسب',
+              },
+            },
+            required: ['status', 'message'],
+          },
+        },
+      });
+
+      const parsed = JSON.parse(response.text || '{}');
+      res.json({
+        status: parsed.status || 'valid',
+        message: parsed.message || '',
+        suggestedTitles: parsed.suggestedTitles || [],
+      });
+    } catch (err: any) {
+      console.warn('Fallback validation due to error:', err);
+      // Fallback check
+      const trimmed = (req.body.title || '').trim();
+      if (trimmed.length < 3 || ['خطبة', 'درس', 'كلام', 'موضوع'].includes(trimmed)) {
+        res.json({
+          status: 'unclear',
+          message: 'العنوان الذي أدخلته عام جداً ولا يحدد فكرة الخطبة.',
+        });
+      } else {
+        res.json({ status: 'valid', message: '' });
+      }
+    }
+  });
+
   // API Route: Generate Content
   app.post('/api/generate', async (req, res) => {
     try {

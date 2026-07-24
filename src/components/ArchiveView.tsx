@@ -2,24 +2,23 @@ import React, { useState } from 'react';
 import {
   Archive,
   Search,
-  Filter,
   Trash2,
   Eye,
-  Star,
   Clock,
   Calendar,
   Layers,
-  FileText,
-  Printer,
   Bookmark,
   ArrowRight,
+  ArrowLeft,
 } from 'lucide-react';
 import { CATEGORIES } from '../lib/categories';
-import { CategoryType, SermonDocument } from '../types';
+import { CategoryType, SermonDocument, FormattingConfig } from '../types';
+import { getTranslation } from '../lib/translations';
 
 interface ArchiveViewProps {
   sermons: SermonDocument[];
   initialCategory?: CategoryType;
+  formatting: FormattingConfig;
   onOpenSermon: (sermon: SermonDocument) => void;
   onDeleteSermon: (id: string) => void;
   onToggleFavorite: (id: string) => void;
@@ -29,18 +28,39 @@ interface ArchiveViewProps {
 export const ArchiveView: React.FC<ArchiveViewProps> = ({
   sermons,
   initialCategory,
+  formatting,
   onOpenSermon,
   onDeleteSermon,
   onToggleFavorite,
   onBackHome,
 }) => {
+  const t = getTranslation(formatting.language);
+  const isRTL = formatting.language === 'ar';
+  const BackArrow = isRTL ? ArrowRight : ArrowLeft;
+
   const [selectedCategory, setSelectedCategory] = useState<CategoryType | 'all'>(
     initialCategory || 'all'
   );
   const [searchQuery, setSearchQuery] = useState('');
   const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
 
-  // Filter items by category, query, and favorite
+  const getCatName = (catId: CategoryType) => {
+    switch (catId) {
+      case 'khutbah':
+        return t.khutbahName;
+      case 'lecture':
+        return t.lectureName;
+      case 'exhortation':
+        return t.exhortationName;
+      case 'reflection':
+        return t.reflectionName;
+      case 'story':
+        return t.storyName;
+      default:
+        return catId;
+    }
+  };
+
   const filteredSermons = sermons.filter((item) => {
     if (selectedCategory !== 'all' && item.category !== selectedCategory) {
       return false;
@@ -65,8 +85,8 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
           onClick={onBackHome}
           className="flex items-center gap-1.5 text-xs font-medium text-stone-700 dark:text-stone-300 hover:text-stone-900 dark:hover:text-stone-100 transition-colors"
         >
-          <ArrowRight className="w-4 h-4" />
-          <span>العودة للرئيسية</span>
+          <BackArrow className="w-4 h-4" />
+          <span>{t.backToHome}</span>
         </button>
 
         <div className="flex items-center gap-2">
@@ -74,17 +94,17 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
             <Archive className="w-4 h-4" />
           </div>
           <h1 className="text-base font-bold text-stone-900 dark:text-stone-100">
-            أرشيف المحفوظات المستقل
+            {t.archive}
           </h1>
         </div>
       </div>
 
-      {/* Category Tabs (الخطب، المحاضرات، المواعظ، الخواطر، القصص، الكل) */}
+      {/* Category Tabs & Search */}
       <div className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 p-3 shadow-xs space-y-3">
         <div className="flex items-center justify-between">
           <span className="text-xs font-bold text-stone-700 dark:text-stone-300 flex items-center gap-1.5">
             <Layers className="w-4 h-4 text-amber-600" />
-            <span>محفوظات القسم المخصص:</span>
+            <span>{t.categories}:</span>
           </span>
 
           <button
@@ -96,7 +116,7 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
             }`}
           >
             <Bookmark className="w-3.5 h-3.5" />
-            <span>المفضلة فقط</span>
+            <span>{t.favoritesOnly}</span>
           </button>
         </div>
 
@@ -109,7 +129,7 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                 : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
             }`}
           >
-            الجميع ({sermons.length})
+            {t.allArchives} ({sermons.length})
           </button>
 
           {CATEGORIES.map((cat) => {
@@ -124,7 +144,7 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                     : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
                 }`}
               >
-                {cat.nameAr} ({catCount})
+                {getCatName(cat.id)} ({catCount})
               </button>
             );
           })}
@@ -132,13 +152,13 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
 
         {/* Search Input Bar */}
         <div className="relative">
-          <Search className="w-4 h-4 text-stone-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Search className="w-4 h-4 text-stone-400 absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="ابحث في أصل ومضمون المحفوظات..."
-            className="w-full pr-9 pl-4 py-2 bg-stone-50 dark:bg-stone-800/50 border border-stone-200 dark:border-stone-700/80 rounded-xl text-xs text-stone-900 dark:text-stone-100 focus:outline-none focus:border-amber-500"
+            placeholder={t.searchArchives}
+            className="w-full ps-9 pe-4 py-2 bg-stone-50 dark:bg-stone-800/50 border border-stone-200 dark:border-stone-700/80 rounded-xl text-xs text-stone-900 dark:text-stone-100 focus:outline-none focus:border-amber-500"
           />
         </div>
       </div>
@@ -149,11 +169,8 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
           <div className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 p-8 text-center space-y-2">
             <Archive className="w-8 h-8 text-stone-400 mx-auto" />
             <h3 className="font-bold text-stone-700 dark:text-stone-300 text-sm">
-              لا توجد محفوظات تطابق البحث
+              {t.noArchivesFound}
             </h3>
-            <p className="text-xs text-stone-500 max-w-sm mx-auto">
-              تأكد من عدم حصر البحث أو قم بإعداد وإضافة محتوى جديد لهذا القسم.
-            </p>
           </div>
         ) : (
           filteredSermons.map((item) => (
@@ -164,7 +181,7 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
               <div className="space-y-1 overflow-hidden">
                 <div className="flex items-center gap-2">
                   <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/30 shrink-0">
-                    {CATEGORIES.find((c) => c.id === item.category)?.nameAr || 'محتوى'}
+                    {getCatName(item.category)}
                   </span>
                   <h3 className="font-bold text-stone-900 dark:text-stone-100 text-sm truncate">
                     {item.enhancedTitle || item.title}
@@ -174,12 +191,12 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                 <div className="text-[11px] text-stone-500 dark:text-stone-400 flex items-center gap-3">
                   <span className="flex items-center gap-1">
                     <Clock className="w-3 h-3 text-stone-400" />
-                    <span>{item.durationMinutes} دقيقة</span>
+                    <span>{item.durationMinutes} {t.minutes}</span>
                   </span>
                   <span>•</span>
                   <span className="flex items-center gap-1">
                     <Calendar className="w-3 h-3 text-stone-400" />
-                    <span>{new Date(item.createdAt).toLocaleDateString('ar-SA')}</span>
+                    <span>{new Date(item.createdAt).toLocaleDateString(formatting.language === 'ar' ? 'ar-SA' : 'en-US')}</span>
                   </span>
                 </div>
               </div>
@@ -193,7 +210,7 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                       ? 'bg-amber-600/15 border-amber-600/40 text-amber-600'
                       : 'bg-stone-100 dark:bg-stone-800 border-stone-200 dark:border-stone-700 text-stone-400 hover:text-stone-700'
                   }`}
-                  title="تفضيل"
+                  title={t.favorite}
                 >
                   <Bookmark className={`w-3.5 h-3.5 ${item.isFavorite ? 'fill-current' : ''}`} />
                 </button>
@@ -203,17 +220,17 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                   className="px-3 py-1.5 bg-stone-900 dark:bg-stone-800 hover:bg-stone-800 text-stone-100 rounded-lg text-xs font-medium flex items-center gap-1 transition-colors border border-stone-700"
                 >
                   <Eye className="w-3.5 h-3.5 text-amber-400" />
-                  <span>معاينة وطباعة</span>
+                  <span>{t.previewAndPrint}</span>
                 </button>
 
                 <button
                   onClick={() => {
-                    if (window.confirm('هل أنت أصلح الرغبة في حذف هذا المحتوى من المحفوظات؟')) {
+                    if (window.confirm(isRTL ? 'هل أنت أصلح الرغبة في حذف هذا المحتوى من المحفوظات؟' : 'Are you sure you want to delete this item?')) {
                       onDeleteSermon(item.id);
                     }
                   }}
                   className="p-2 rounded-lg text-rose-500 hover:bg-rose-950/40 border border-transparent hover:border-rose-800 transition-colors"
-                  title="حذف"
+                  title={t.delete}
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>

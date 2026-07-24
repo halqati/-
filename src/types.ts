@@ -38,6 +38,8 @@ export interface SermonDocument {
 
 export type FontFamily = 'amiri' | 'cairo' | 'scheherazade' | 'noto' | 'tajawal';
 export type MarginSize = 'narrow' | 'normal' | 'wide';
+export type ThemeMode = 'light' | 'dark';
+export type Language = 'ar' | 'en';
 
 export interface FormattingConfig {
   fontFamily: FontFamily;
@@ -45,6 +47,8 @@ export interface FormattingConfig {
   lineHeight: number; // e.g. 1.8
   marginSize: MarginSize;
   paperSize: 'A4' | 'Letter';
+  theme: ThemeMode;
+  language: Language;
 }
 
 export interface GenerateRequestPayload {

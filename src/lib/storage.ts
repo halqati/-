@@ -24,6 +24,8 @@ export const DEFAULT_FORMATTING: FormattingConfig = {
   lineHeight: 1.85,
   marginSize: 'normal',
   paperSize: 'A4',
+  theme: 'dark',
+  language: 'ar',
 };
 
 // Initial Sample Sermons if archive is totally empty
@@ -147,7 +149,13 @@ export function savePreacherProfile(profile: PreacherProfile): void {
 export function getFormattingConfig(): FormattingConfig {
   try {
     const data = localStorage.getItem(STORAGE_KEYS.FORMATTING_CONFIG);
-    if (data) return JSON.parse(data);
+    if (data) {
+      const parsed = JSON.parse(data);
+      return {
+        ...DEFAULT_FORMATTING,
+        ...parsed,
+      };
+    }
   } catch (e) {
     console.error('Error reading formatting config', e);
   }

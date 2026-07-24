@@ -30,17 +30,24 @@ import {
   SettingsModal,
   AboutModal,
 } from './components/Modals';
+import { ValidationModal, ValidationResult } from './components/ValidationModal';
 
 export default function App() {
   // State Initialization
   const [profile, setProfile] = useState<PreacherProfile>(getPreacherProfile());
   const [formatting, setFormatting] = useState<FormattingConfig>(getFormattingConfig());
   const [sermons, setSermons] = useState<SermonDocument[]>(getSermons());
-  
+
   const [currentView, setCurrentView] = useState<'home' | 'create' | 'preview' | 'archive'>('home');
   const [activeCategory, setActiveCategory] = useState<CategoryType>('khutbah');
   const [activeDocument, setActiveDocument] = useState<SermonDocument | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
+
+  // Validation state
+  const [validationResult, setValidationResult] = useState<ValidationResult | null>(null);
+  const [isValidatingTitle, setIsValidatingTitle] = useState(false);
+  const [profanityCount, setProfanityCount] = useState(0);
+  const [pendingPayload, setPendingPayload] = useState<GenerateRequestPayload | null>(null);
 
   // Drawer and Modals State
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
@@ -52,6 +59,23 @@ export default function App() {
   // Network Online Status
   const [isOnline, setIsOnline] = useState(navigator.onLine);
   const [lastSync, setLastSync] = useState<string | null>(getLastSyncTime());
+
+  // Effect for Theme (Light/Dark) and Direction (RTL/LTR)
+  useEffect(() => {
+    if (formatting.theme === 'dark') {
+      document.documentElement.classList.add('dark');
+    } else {
+      document.documentElement.classList.remove('dark');
+    }
+
+    if (formatting.language === 'en') {
+      document.documentElement.setAttribute('dir', 'ltr');
+      document.documentElement.setAttribute('lang', 'en');
+    } else {
+      document.documentElement.setAttribute('dir', 'rtl');
+      document.documentElement.setAttribute('lang', 'ar');
+    }
+  }, [formatting.theme, formatting.language]);
 
   useEffect(() => {
     const handleOnline = () => setIsOnline(true);
@@ -78,6 +102,22 @@ export default function App() {
   const handleSaveFormatting = (newConfig: FormattingConfig) => {
     setFormatting(newConfig);
     saveFormattingConfig(newConfig);
+  };
+
+  const handleToggleTheme = () => {
+    const updated = {
+      ...formatting,
+      theme: (formatting.theme === 'dark' ? 'light' : 'dark') as 'light' | 'dark',
+    };
+    handleSaveFormatting(updated);
+  };
+
+  const handleToggleLanguage = () => {
+    const updated = {
+      ...formatting,
+      language: (formatting.language === 'ar' ? 'en' : 'ar') as 'ar' | 'en',
+    };
+    handleSaveFormatting(updated);
   };
 
   const handleDeleteSermon = (id: string) => {
@@ -125,9 +165,30 @@ export default function App() {
     setCurrentView('create');
   };
 
-  // Handle Form Content Generation Request
-  const handleSubmitGenerate = async (payload: GenerateRequestPayload) => {
+  // Core Generation Function
+  const executeGeneration = async (payload: GenerateRequestPayload) => {
+    // 1. Immediately switch to preview view
+    setCurrentView('preview');
     setIsGenerating(true);
+
+    // Create a temporary document so the preview page can display header & status
+    const tempDoc: SermonDocument = {
+      id: `sermon_${Date.now()}`,
+      category: payload.category,
+      title: payload.title,
+      enhancedTitle: payload.title,
+      preacherName: payload.preacherName || profile.name,
+      durationMinutes: payload.durationMinutes,
+      elementsIncluded: payload.elements,
+      sourcesRequested: payload.sources,
+      bodyText: '',
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      isFavorite: false,
+      isSynced: false,
+    };
+    setActiveDocument(tempDoc);
+
     try {
       const response = await fetch('/api/generate', {
         method: 'POST',
@@ -144,64 +205,74 @@ export default function App() {
         enhancedTitle = data.enhancedTitle || payload.title;
         bodyText = data.bodyText;
       } else {
-        // Fallback offline generation if server call returns error or offline
         bodyText = generateOfflineFallbackText(payload);
-        enhancedTitle = `تنسيق: ${payload.title}`;
+        enhancedTitle = payload.title;
       }
 
-      const newDoc: SermonDocument = {
-        id: `sermon_${Date.now()}`,
-        category: payload.category,
-        title: payload.title,
+      const finalDoc: SermonDocument = {
+        ...tempDoc,
         enhancedTitle,
-        preacherName: payload.preacherName || profile.name,
-        durationMinutes: payload.durationMinutes,
-        elementsIncluded: payload.elements,
-        sourcesRequested: payload.sources,
         bodyText,
-        createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
-        isFavorite: false,
-        isSynced: false,
       };
 
-      saveSermon(newDoc);
+      saveSermon(finalDoc);
       const updatedList = getSermons();
       setSermons(updatedList);
-      setActiveDocument(newDoc);
-      setCurrentView('preview');
+      setActiveDocument(finalDoc);
     } catch (err) {
       console.warn('Network issue during generation, using offline model:', err);
       const bodyText = generateOfflineFallbackText(payload);
-      const newDoc: SermonDocument = {
-        id: `sermon_${Date.now()}`,
-        category: payload.category,
-        title: payload.title,
-        enhancedTitle: payload.title,
-        preacherName: payload.preacherName || profile.name,
-        durationMinutes: payload.durationMinutes,
-        elementsIncluded: payload.elements,
-        sourcesRequested: payload.sources,
+      const finalDoc: SermonDocument = {
+        ...tempDoc,
         bodyText,
-        createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
-        isFavorite: false,
-        isSynced: false,
       };
 
-      saveSermon(newDoc);
+      saveSermon(finalDoc);
       setSermons(getSermons());
-      setActiveDocument(newDoc);
-      setCurrentView('preview');
-    } finally {
+      setActiveDocument(finalDoc);
+    } fontFinally: {
       setIsGenerating(false);
     }
+  };
+
+  // Smart Validation Before Content Generation
+  const handleSubmitGenerate = async (payload: GenerateRequestPayload) => {
+    setIsValidatingTitle(true);
+    setPendingPayload(payload);
+
+    try {
+      const response = await fetch('/api/validate-title', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: payload.title, category: payload.category }),
+      });
+
+      const valData: ValidationResult = await response.json();
+
+      if (valData.status !== 'valid') {
+        if (valData.status === 'profane') {
+          setProfanityCount((prev) => prev + 1);
+        }
+        setValidationResult(valData);
+        setIsValidatingTitle(false);
+        return;
+      }
+    } catch (err) {
+      console.warn('Validation API failed, proceeding with heuristic checks:', err);
+    } finally {
+      setIsValidatingTitle(false);
+    }
+
+    // Validation passed -> proceed directly to generation
+    await executeGeneration(payload);
   };
 
   // Regeneration Handler inside Preview
   const handleRegenerateActiveDoc = async () => {
     if (!activeDocument) return;
-    await handleSubmitGenerate({
+    await executeGeneration({
       category: activeDocument.category,
       title: activeDocument.title,
       elements: activeDocument.elementsIncluded,
@@ -225,8 +296,19 @@ export default function App() {
     setSermons(getSermons());
   };
 
+  // Handle choosing a suggested title from Validation Modal
+  const handleSelectSuggestedTitle = (suggestedTitle: string) => {
+    if (pendingPayload) {
+      const updatedPayload = { ...pendingPayload, title: suggestedTitle };
+      setValidationResult(null);
+      executeGeneration(updatedPayload);
+    } else {
+      setValidationResult(null);
+    }
+  };
+
   return (
-    <div className="min-h-screen bg-stone-100 dark:bg-stone-950 text-stone-900 dark:text-stone-100 font-sans antialiased flex flex-col dir-rtl">
+    <div className="min-h-screen bg-stone-100 dark:bg-stone-950 text-stone-900 dark:text-stone-100 font-sans antialiased flex flex-col transition-colors">
       {/* Top Navbar */}
       <TopNavbar
         onOpenDrawer={() => setIsDrawerOpen(true)}
@@ -235,6 +317,9 @@ export default function App() {
         currentView={currentView}
         isOnline={isOnline}
         unsyncedCount={unsyncedCount}
+        formatting={formatting}
+        onToggleTheme={handleToggleTheme}
+        onToggleLanguage={handleToggleLanguage}
       />
 
       {/* Sidebar Navigation Drawer */}
@@ -242,6 +327,8 @@ export default function App() {
         isOpen={isDrawerOpen}
         onClose={() => setIsDrawerOpen(false)}
         profile={profile}
+        formatting={formatting}
+        onChangeFormatting={handleSaveFormatting}
         onOpenEditProfile={() => setIsEditProfileOpen(true)}
         onOpenSyncModal={() => setIsSyncModalOpen(true)}
         onOpenSettingsModal={() => setIsSettingsModalOpen(true)}
@@ -262,6 +349,7 @@ export default function App() {
             }}
             sermons={sermons}
             profile={profile}
+            formatting={formatting}
           />
         )}
 
@@ -269,22 +357,24 @@ export default function App() {
           <CreateForm
             initialCategory={activeCategory}
             profile={profile}
+            formatting={formatting}
             onSubmitGenerate={handleSubmitGenerate}
             onCancel={() => setCurrentView('home')}
-            isGenerating={isGenerating}
+            isGenerating={isGenerating || isValidatingTitle}
           />
         )}
 
-        {currentView === 'preview' && activeDocument && (
+        {currentView === 'preview' && (
           <A4PreviewPage
             document={activeDocument}
             profile={profile}
             formatting={formatting}
+            isGenerating={isGenerating}
             onChangeFormatting={handleSaveFormatting}
             onUpdateDocumentText={handleUpdateDocumentText}
             onRegenerate={handleRegenerateActiveDoc}
             onBack={() => setCurrentView('home')}
-            onSaveFavorite={() => handleToggleFavorite(activeDocument.id)}
+            onSaveFavorite={() => activeDocument && handleToggleFavorite(activeDocument.id)}
           />
         )}
 
@@ -292,6 +382,7 @@ export default function App() {
           <ArchiveView
             sermons={sermons}
             initialCategory={activeCategory}
+            formatting={formatting}
             onOpenSermon={(doc) => {
               setActiveDocument(doc);
               setCurrentView('preview');
@@ -304,10 +395,20 @@ export default function App() {
       </main>
 
       {/* Modals */}
+      <ValidationModal
+        isOpen={!!validationResult}
+        validation={validationResult}
+        profanityCount={profanityCount}
+        language={formatting.language}
+        onClose={() => setValidationResult(null)}
+        onSelectSuggestedTitle={handleSelectSuggestedTitle}
+      />
+
       <EditProfileModal
         isOpen={isEditProfileOpen}
         onClose={() => setIsEditProfileOpen(false)}
         profile={profile}
+        language={formatting.language}
         onSaveProfile={handleSaveProfile}
       />
 
@@ -315,6 +416,7 @@ export default function App() {
         isOpen={isSyncModalOpen}
         onClose={() => setIsSyncModalOpen(false)}
         isOnline={isOnline}
+        language={formatting.language}
         lastSyncTime={lastSync}
         onTriggerSync={handleTriggerSync}
         unsyncedCount={unsyncedCount}
@@ -330,6 +432,7 @@ export default function App() {
       <AboutModal
         isOpen={isAboutModalOpen}
         onClose={() => setIsAboutModalOpen(false)}
+        language={formatting.language}
       />
     </div>
   );
@@ -337,12 +440,11 @@ export default function App() {
 
 // Fallback offline text generator
 function generateOfflineFallbackText(payload: GenerateRequestPayload): string {
-  const preacher = payload.preacherName || 'الواعظ';
   const elements = payload.elements.join(' ، ');
   const sources = payload.sources.join(' ، ');
 
   return `المقدمة والحمدلة:
-إِنَّ الْحَمْدَ لِلَّهِ، نَحْمَدُهُ وَنَسْتَعِينُهُ وَنَسْتَغْفِرُهُ، وَنَعُوذُ بِاللَّهِ مِنْ شُرُورِ أَنْفُسِنَا وَمِنْ سَيِّئَاتِ أَعْمَالِنَا، مَنْ يَهْدِهِ اللَّهُ فَلَا مُضِلَّ لَهُ، وَمَنْ يُضْلِلْ فَلَا هَادِيَ لَهُ، وَأَشْهَدُ أَنْ لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، وَأَشْهَدُ أَنَّ مُحَمَّدًا عَبْدُهُ وَرَسُولُهُ.
+إِنَّ الْحَمْدَ لِلَّهِ، نَحْمَدُهُ وَنَسْتَعِينُهُ وَنَسْتَغْفِرُهُ، وَنَعُوذُ بِاللَّهِ مِنْ شُرُورِ أَنْفُسِنَا وَمِنْ سَيِّئَاتِ أَصْمَالِنَا، مَنْ يَهْدِهِ اللَّهُ فَلَا مُضِلَّ لَهُ، وَمَنْ يُضْلِلْ فَلَا هَادِيَ لَهُ، وَأَشْهَدُ أَنْ لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، وَأَشْهَدُ أَنَّ مُحَمَّدًا عَبْدُهُ وَرَسُولُهُ.
 
 الصلب والمحاور الأساسية:
 أَمَّا بَعْدُ، فَيَا أَيُّهَا الْمُسْلِمُونَ: أُوصِيكُمْ وَنَفْسِي بِتَقْوَى اللَّهِ تَعَالَى، فَإِنَّ تَقْوَى اللَّهِ خَيْرُ زَادٍ.
@@ -356,6 +458,6 @@ ${elements || 'التذكير بالتقوى وحسن الخُلق'}.
 عَنْ أَبِي هُرَيْرَةَ رَضِيَ اللَّهُ عَنْهُ قَالَ: قَالَ رَسُولُ اللَّهِ ﷺ: «الْمُؤْمِنُ الْقَوِيُّ خَيْرٌ وَأَحَبُّ إِلَى اللَّهِ مِنَ الْمُؤْمِنِ الضَّعِيفِ، وَفِي كُلٍّ خَيْرٌ» [رواه مسلم].
 
 الخاتمة والدعاء:
-اللَّهُمَّ اهْدِنَا فِيمَنْ هَدَيْتَ، وَعَافِنَا فِيمَنْ عَافَيْتَ، وَتَوَلَّنَا فِيمَنْ تَوَلَّيْتَ، وَبَارِكْ لَنَا فِيمَا أَعْطَيْتَ. اللَّهُمَّ اغْفِرْ لِلْمُسْلِمِينَ وَالْمُسْلِمَاتِ، الأَحْيَاءِ مِنْهُمْ وَالأَمْوَاتِ.
+اللَّهُمَّ اهْدِنَا فِيمَنْ هَدَيْتَ، وَعَافِنَا فِيمَنْ عَافَيْتَ، وَتَوَلَّنَا فِيمَنْ تَوْلَّيْتَ، وَبَارِكْ لَنَا فِيمَا أَعْطَيْتَ. اللَّهُمَّ اغْفِرْ لِلْمُسْلِمِينَ وَالْمُسْلِمَاتِ، الأَحْيَاءِ مِنْهُمْ وَالأَمْوَاتِ.
 وَآخِرُ دَعْوَانَا أَنِ الْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ.`;
 }
